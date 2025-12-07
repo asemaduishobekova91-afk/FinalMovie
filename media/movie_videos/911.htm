@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="windows-1251">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Кино-Театр.Ру</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", Arial, "Helvetica Neue", sans-serif; background:#f6f7f9; margin:0; padding:24px; color:#1f2328; }
+        .card { max-width: 560px; margin: 0 auto; background:#fff; border:1px solid #d0d7de; border-radius:8px; box-shadow: 0 1px 0 rgba(27,31,36,0.04); }
+        .card-header { padding:16px 20px; border-bottom:1px solid #d8dee4; font-weight:600; }
+        .card-body { padding:20px; }
+        .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+        .captcha-box { display:flex; align-items:center; gap:12px; margin:8px 0 4px; }
+        .btn { appearance:none; border:1px solid #1f883d; background:#2da44e; color:#fff; padding:10px 14px; border-radius:6px; cursor:pointer; font-weight:600; }
+        .btn:hover { background:#2c974b; }
+        .btn.secondary { border-color:#d0d7de; background:#f6f8fa; color:#24292f; }
+        .btn.secondary:hover { background:#eef1f4; }
+        input[type="text"] { width: 100%; max-width: 320px; padding:10px 12px; border:1px solid #d0d7de; border-radius:6px; font-size:16px; }
+        label { display:block; margin:10px 0 6px; font-weight:600; }
+        .status { margin-top:12px; font-weight:600; }
+        .ok { color:#1a7f37; }
+        .err { color:#cf222e; }
+        .hint { color:#57606a; font-size:12px; margin-top:4px; }
+        .footer { margin-top:8px; color:#57606a; font-size:12px; }
+        .footer a { color:#57606a; }
+        img.captcha { display:block; width:100%; max-width:330px; height:auto; border:1px solid #d0d7de; border-radius:6px; background:#fff; }
+    </style>
+    <meta http-equiv="Cache-Control" content="no-store" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+</head>
+<body>
+<div class="card">
+    <div class="card-header">Роботам запрещено посещать наш сайт. Пожалуйста, подтвердите, что вы не робот.<br><br>Введите имя и отчество с картинки</div>
+    <div class="card-body">
+        <div class="row">
+            <div>
+                <img id="captchaImg" class="captcha" src="" alt="Капча" width="330" height="120">
+                <div class="captcha-box">
+                    <button id="refreshBtn" class="btn secondary" type="button" title="Обновить картинку">Обновить</button>
+                    <span class="hint">Кликните «Обновить», если текст плохо читается.</span>
+                </div>
+            </div>
+            <div>
+                <form id="captchaForm" action="#" method="post" autocomplete="off">
+                    <label for="captcha_input">Введите имя и отчество, как на картинке:</label>
+                    <input type="text" id="captcha_input" name="captcha_input" placeholder="Например: Иван Петрович" maxlength="64" required>
+                    <div class="hint">Регистр букв не важен. Можно вводить пробелы как удобно.</div>
+                    <div style="margin-top:12px; display:flex; gap:10px; align-items:center;">
+                        <button id="submitBtn" class="btn" type="submit">Проверить</button>
+                        <span id="status" class="status"></span>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <div class="footer">Если у вас возникли сложности с проверкой, пожалуйста, напишите нам по адресу <b><a href='mailto:admin@kino-teatr.ru?Subject=185.117.149.54'>admin@kino-teatr.ru</a></b></div>
+    </div>
+</div>
+
+<script>
+(function(){
+    function $(id){ return document.getElementById(id); }
+
+    function refreshCaptcha(){
+        var img = $('captchaImg');
+        img.src = '/robot/captcha/?ts=' + Date.now(); // анти-кэш
+    }
+
+    function setStatus(msg, ok){
+        var s = $('status');
+        s.textContent = msg || '';
+        s.className = 'status ' + (ok ? 'ok' : 'err');
+    }
+
+    document.addEventListener('DOMContentLoaded', function(){
+        var img = $('captchaImg');
+        img.addEventListener('error', function(){ setStatus('Не удалось загрузить капчу. Обновите.', false); });
+        refreshCaptcha();
+
+        $('refreshBtn').addEventListener('click', function(){
+            refreshCaptcha();
+            setStatus('', true);
+        });
+
+        $('captchaForm').addEventListener('submit', function(e){
+            e.preventDefault();
+            var btn = $('submitBtn');
+            btn.disabled = true;
+            setStatus('Проверяем…', true);
+
+            var input = $('captcha_input').value || '';
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/robot/verify/', true);
+            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded; charset=UTF-8');
+            xhr.onreadystatechange = function(){
+                if (xhr.readyState === 4){
+                    btn.disabled = false;
+                    try {
+                        var res = JSON.parse(xhr.responseText || '{}');
+                        if (res && res.success){
+                            if (res.redirect) {
+                                self.location = res.redirect;
+                            }
+                            setStatus(res.message || 'Успех!', true);
+                            $('captcha_input').disabled = true;
+                            btn.disabled = true;
+                        } else {
+                            setStatus((res && res.message) || 'Неверно. Попробуйте ещё раз.', false);
+                            refreshCaptcha();
+                            $('captcha_input').select();
+                        }
+                    } catch (e) {
+                        setStatus('Ошибка ответа сервера.', false);
+                        refreshCaptcha();
+                    }
+                }
+            };
+            xhr.send('captcha_input=' + encodeURIComponent(input));
+        });
+    });
+})();
+</script>
+</body>
+</html>
+
